@@ -1,0 +1,7 @@
+.next
+node_modules
+out
+temporal
+set_icons
+tests/e2e
+next-env.d.ts

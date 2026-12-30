@@ -1,5 +1,15 @@
 ﻿import type { Config } from "tailwindcss";
 
+/**
+ * Token koloru z kanałów RGB (<alpha-value>), dzięki czemu działają modyfikatory
+ * przezroczystości typu bg-surface-2/60. Wartości RGB żyją wyłącznie w :root.
+ */
+const rgbVar = (name: string) => `rgb(var(--${name}-rgb) / <alpha-value>)`;
+
+/**
+ * Tokeny kolorów są zdefiniowane w app/globals.css (:root).
+ * Tailwind tylko mapuje je na klasy — komponenty nie używają wartości hex.
+ */
 const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,45 +19,59 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: "#0a0f1e",
-        panel: "#10182b",
-        panel2: "#151e35",
-        brand: "#092067",
-        accent: "#4ea1ff",
-        accent2: "#7cc4ff",
-        muted: "#8a96b3",
-        rarity: {
-          milspec: "#4b69ff",
-          restricted: "#8847ff",
-          classified: "#d32ce6",
-          covert: "#eb4b4b",
-          gold: "#ffd700",
+        base: rgbVar("bg-base"),
+        "surface-1": rgbVar("bg-surface-1"),
+        "surface-2": rgbVar("bg-surface-2"),
+        "surface-3": rgbVar("bg-surface-3"),
+        line: rgbVar("border-line"),
+        strong: rgbVar("border-strong"),
+        primary: rgbVar("text-primary"),
+        secondary: rgbVar("text-secondary"),
+        muted: rgbVar("text-muted"),
+        meta: rgbVar("text-meta"),
+        accent: {
+          DEFAULT: rgbVar("accent"),
+          hover: rgbVar("accent-hover"),
+          pressed: rgbVar("accent-pressed"),
+          soft: "var(--accent-soft)",
+          border: "var(--accent-border)",
         },
-      },
-      boxShadow: {
-        glow: "0 0 0 1px rgba(78,161,255,0.25), 0 10px 30px rgba(0,0,0,0.35)",
+        "accent-2": {
+          DEFAULT: rgbVar("accent-2"),
+          soft: "var(--accent-2-soft)",
+          border: "var(--accent-2-border)",
+        },
+        rarity: {
+          milspec: rgbVar("rarity-milspec"),
+          restricted: rgbVar("rarity-restricted"),
+          classified: rgbVar("rarity-classified"),
+          covert: rgbVar("rarity-covert"),
+          gold: rgbVar("rarity-gold"),
+        },
+        success: rgbVar("success"),
+        warning: rgbVar("warning"),
+        danger: rgbVar("danger"),
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
+      },
+      borderRadius: {
+        sm: "var(--radius-sm)",
+        md: "var(--radius-md)",
+        lg: "var(--radius-lg)",
+      },
+      maxWidth: {
+        prose: "70ch",
       },
       keyframes: {
-        marquee: {
-          "0%": { transform: "translateX(0)" },
-          "100%": { transform: "translateX(-50%)" },
-        },
-        fadeUp: {
-          "0%": { opacity: "0", transform: "translateY(10px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-        pop: {
-          "0%": { transform: "scale(0.96)", opacity: "0" },
-          "100%": { transform: "scale(1)", opacity: "1" },
+        "reveal-up": {
+          "0%": { opacity: "0", transform: "translateY(8px)" },
+          "100%": { opacity: "1", transform: "none" },
         },
       },
       animation: {
-        marquee: "marquee 28s linear infinite",
-        fadeUp: "fadeUp .4s ease-out both",
-        pop: "pop .25s ease-out both",
+        "reveal-up": "reveal-up var(--dur-reveal) var(--ease-out) both",
       },
     },
   },

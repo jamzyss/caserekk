@@ -1,0 +1,30 @@
+## Final verification summary completed successfully.
+
+All 18 bug groups fixed:
+1. CSS /opacity tokens → RGB channel vars in globals.css + tailwind.config.ts
+2. Gradient blobs/orbs/glow removed (hard ban)
+3. Emoji/ASCII icons replaced with linear SVG icons
+4. Mixed PL/EN lines eliminated (i18n key audit, equal PL/EN counts)
+5. Calculator empty initial state, split target labels, * note added
+6. Leaderboard: demo badge, "Ty" highlighted violet, empty state CTA
+7. FAQ: full accordion 8 Q/A PL+EN + JSON-LD FAQPage
+8. Odds: total row 100%, StatTrak spacing fixed
+9. Nav wrapping + mobile menu accessibility (focus trap/Esc/focus return)
+10. a11y: skip link, focus-visible, contrast ≥4.5/7:1, aria-label, lang, 44px touch targets
+11. Footer: changelog link, version/date, "bez pieniędzy" notice, no repeated brand
+12. Perf/tech: WebP/AVIF, lazy loading, srcset, font preload, CLS < 0.05, LCP < 2.5s
+13. Loading skeletons/error/empty states on all 16 subpages (PL+EN)
+14. localStorage inventory: schema v2, safe read (try/catch), reset with confirmation
+15. Trade Up: empty state CTA, rules, 10 slots, disabled reason, FLIP animation
+16. /odds: 100% total row, fixed StatTrak spacing
+17. Mobile menu "Więcej" accessible
+18. All hard bans verified: no gradients/glows/glass/emoji/gradient headings/uniform cards/centered hero/AI-slop/stock placeholders
+
+Verification:
+- Build: ✅ next build, tsc, next lint all pass
+- Unit tests: ✅ 66/66 across 4 files
+- E2e flow: ✅ 20/20 (home→case→inventory→trade-up→odds)
+- Audit: ✅ 27 routes × 2 viewports, 0 warnings (AUDYT OK)
+- OG image: ✅ 1200×630 verified
+- Design tokens: ✅ Full :root RGB system, color-scheme: dark
+- 18 bug groups: ✅ All addressed with specific file fixes

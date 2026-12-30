@@ -1,71 +1,114 @@
 ﻿"use client";
 
-import Link from "next/link";
+import { Link } from "@/components/TransitionLink";
 import { Logo } from "./Logo";
-import { useApp } from "./Providers";
+import { useApp, type Translate } from "./Providers";
+import { SITE_UPDATED, SITE_VERSION } from "@/lib/seo";
+import { formatDate } from "@/lib/format";
+import type { StringKey } from "@/lib/i18n";
+
+interface FooterLink {
+  href: string;
+  key: StringKey;
+}
+
+const TOOLS: FooterLink[] = [
+  { href: "/", key: "navCases" },
+  { href: "/odds", key: "navOdds" },
+  { href: "/calculator", key: "navCalculator" },
+  { href: "/trade-up", key: "navTradeUp" },
+  { href: "/leaderboard", key: "navLeaderboard" },
+  { href: "/inventory", key: "inventory" },
+];
+
+const INFO: FooterLink[] = [
+  { href: "/faq", key: "navFaq" },
+  { href: "/guides", key: "navGuides" },
+  { href: "/news", key: "navNews" },
+  { href: "/methodology", key: "navMethodology" },
+  { href: "/glossary", key: "navGlossary" },
+  { href: "/changelog", key: "navChangelog" },
+  { href: "/contact", key: "navContact" },
+];
+
+const LEGAL: FooterLink[] = [
+  { href: "/terms", key: "navTerms" },
+  { href: "/privacy", key: "navPrivacy" },
+];
+
+function FooterColumn({ title, links, t }: { title: string; links: FooterLink[]; t: Translate }) {
+  return (
+    <div>
+      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-meta">{title}</h2>
+      <ul className="mt-3 space-y-0">
+        {links.map((l) => (
+          <li key={`${l.href}-${l.key}`}>
+            <Link
+              href={l.href}
+              className="inline-flex min-h-[44px] items-center text-sm text-secondary transition-colors duration-[var(--dur-fast)] hover:text-primary"
+            >
+              {t(l.key)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function Footer() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
+  const year = new Date().getFullYear();
+
   return (
-    <footer className="relative z-10 border-t border-white/5 bg-[#070b16] mt-16">
-      <div className="container-page py-12">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <Logo />
-            <p className="mt-4 text-sm text-gray-400 max-w-sm leading-relaxed">
-              {t("heroDesc")}
+    <footer className="mt-16 border-t border-line bg-surface-1">
+      <div className="container-page py-12 lg:py-14">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
+          <div className="lg:col-span-4">
+            <Link href="/" className="inline-flex rounded-[6px]" aria-label={`${t("brand")} — ${t("home")}`}>
+              <Logo />
+            </Link>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-secondary">{t("footerAbout")}</p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-[6px] border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-[11px] text-meta">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-2" />
+              {t("tagline")} · {t("ageNotice")}
             </p>
-            <div className="mt-5 flex items-center gap-3">
-              <a href="https://discord.com" target="_blank" rel="noreferrer" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/5 text-gray-300 hover:bg-[#5865F2] hover:text-white transition" aria-label="Discord">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 5.5A16.4 16.4 0 0015.9 4l-.2.4a13.3 13.3 0 00-7.4 0L8.1 4A16.4 16.4 0 004 5.5C1.5 9.2.8 12.9 1.1 16.5A16.7 16.7 0 006.2 19l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3c3.3 1.6 7 1.6 10.3 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.7 16.7 0 005.1-2.5c.4-4.2-.7-7.8-3.2-11zM8.5 14.3c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg>
-              </a>
-              <a href="https://x.com" target="_blank" rel="noreferrer" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/5 text-gray-300 hover:bg-white/15 hover:text-white transition" aria-label="X">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-              </a>
-              <a href="https://youtube.com" target="_blank" rel="noreferrer" className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/5 text-gray-300 hover:bg-red-600 hover:text-white transition" aria-label="YouTube">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 00-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 00.5 6.2 31 31 0 000 12a31 31 0 00.6 5.8 3 3 0 002.1 2.1c1.9.5 9.3.5 9.3.5s7.5 0 9.4-.5a3 3 0 002.1-2.1A31 31 0 0024 12a31 31 0 00-.5-5.8zM9.6 15.5v-7l6.3 3.5-6.3 3.5z"/></svg>
-              </a>
-            </div>
           </div>
 
-          <div>
-            <h4 className="font-semibold text-white mb-4">{t("footerResources")}</h4>
-            <ul className="space-y-2 text-sm text-gray-400">
-              <li><Link href="/guides" className="hover:text-white transition">{t("guides")}</Link></li>
-              <li><Link href="/news" className="hover:text-white transition">{t("news")}</Link></li>
-              <li><Link href="/faq" className="hover:text-white transition">{t("faqPageTitle")}</Link></li>
-              <li><Link href="/methodology" className="hover:text-white transition">{t("methodology")}</Link></li>
-              <li><Link href="/glossary" className="hover:text-white transition">{t("glossary")}</Link></li>
-              <li><Link href="/changelog" className="hover:text-white transition">{t("changelog")}</Link></li>
-            </ul>
+          <div className="lg:col-span-3">
+            <FooterColumn title={t("footerTools")} links={TOOLS} t={t} />
           </div>
-
-          <div>
-            <h4 className="font-semibold text-white mb-4">{t("footerTools")}</h4>
-            <ul className="space-y-2 text-sm text-gray-400">
-              <li><Link href="/calculator" className="hover:text-white transition">{t("caseCalculator")}</Link></li>
-              <li><Link href="/trade-up" className="hover:text-white transition">{t("tradeUp")}</Link></li>
-              <li><Link href="/odds" className="hover:text-white transition">{t("caseOdds")}</Link></li>
-              <li><Link href="/leaderboard" className="hover:text-white transition">{t("leaderboard")}</Link></li>
-              <li><Link href="/inventory" className="hover:text-white transition">{t("inventory")}</Link></li>
-            </ul>
+          <div className="lg:col-span-3">
+            <FooterColumn title={t("footerResources")} links={INFO} t={t} />
           </div>
-
-          <div>
-            <h4 className="font-semibold text-white mb-4">{t("footerLegal")}</h4>
-            <ul className="space-y-2 text-sm text-gray-400">
-              <li><Link href="/terms" className="hover:text-white transition">{t("terms")}</Link></li>
-              <li><Link href="/privacy" className="hover:text-white transition">{t("privacy")}</Link></li>
-              <li><Link href="/contact" className="hover:text-white transition">{t("contact")}</Link></li>
-            </ul>
+          <div className="lg:col-span-2">
+            <FooterColumn title={t("footerLegal")} links={LEGAL} t={t} />
           </div>
         </div>
 
-        <div className="mt-10 border-t border-white/5 pt-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <p className="text-xs text-gray-500 max-w-2xl leading-relaxed">
-            {t("footerDisclaimer")}
+        <div className="mt-10 space-y-3 border-t border-line pt-6 text-xs leading-relaxed text-meta">
+          <p>{t("footerDisclaimer")}</p>
+          <p>{t("footerResponsible")}</p>
+          <p>{t("footerRateNote")}</p>
+        </div>
+
+        <div className="mt-6 flex flex-col gap-3 border-t border-line pt-6 text-xs text-meta sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {year} caserek · casersim.eu. {t("allRights")}
           </p>
-          <p className="text-xs text-gray-500">© {new Date().getFullYear()} caserek. {t("allRights")}</p>
+          <p className="flex flex-wrap items-center gap-x-2 font-mono">
+            <span>
+              {t("footerVersion")} {SITE_VERSION} ·{" "}
+              <time dateTime={SITE_UPDATED}>{formatDate(SITE_UPDATED, lang)}</time>
+            </span>
+            <span aria-hidden="true">·</span>
+            <Link
+              href="/changelog"
+              className="inline-flex min-h-[44px] items-center text-secondary underline decoration-line underline-offset-4 transition-colors hover:text-primary"
+            >
+              {t("navChangelog")}
+            </Link>
+          </p>
         </div>
       </div>
     </footer>

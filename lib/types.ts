@@ -45,12 +45,13 @@ export interface InventoryItem {
 
 export const RARITY_ORDER: Rarity[] = ["milspec", "restricted", "classified", "covert", "gold"];
 
+  /** Kolory zsynchronizowane z tokenami --rarity-* w app/globals.css. */
 export const RARITY_LABELS: Record<Rarity, { pl: string; en: string; color: string }> = {
-  milspec:    { pl: "Mil-Spec",     en: "Mil-Spec",    color: "#4b69ff" },
-  restricted: { pl: "Ograniczony",  en: "Restricted",  color: "#8847ff" },
-  classified: { pl: "Klasyfikowany",en: "Classified",  color: "#d32ce6" },
-  covert:     { pl: "Utajniony",    en: "Covert",      color: "#eb4b4b" },
-  gold:       { pl: "Specjalny",    en: "Special",     color: "#ffd700" },
+  milspec:    { pl: "Mil-Spec",      en: "Mil-Spec",    color: "#5b7cfa" },
+  restricted: { pl: "Ograniczony",   en: "Restricted",  color: "#9b6bff" },
+  classified: { pl: "Klasyfikowany", en: "Classified",  color: "#c857db" },
+  covert:     { pl: "Utajniony",     en: "Covert",      color: "#e25c5c" },
+  gold:       { pl: "Specjalny",     en: "Special",     color: "#d9a441" },
 };
 
 export const WEAR_RANGES: { name: Wear; min: number; max: number; short: string }[] = [

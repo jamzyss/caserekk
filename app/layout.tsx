@@ -1,40 +1,106 @@
-﻿import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+﻿import type { Metadata, Viewport } from "next";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { SkipLink } from "@/components/SkipLink";
+import { OG_IMAGE, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo";
 
-const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
+/**
+ * Typografia: Manrope (UI) + JetBrains Mono (liczby, etykiety techniczne).
+ * next/font self-hostuje pliki, dodaje preload i font-display: swap (brak FOIT, brak CLS z fontu).
+ */
+const manrope = Manrope({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-jetbrains",
+  display: "swap",
+});
+
+const DEFAULT_TITLE = "Symulator skrzynek CS2 — caserek";
+const DEFAULT_DESCRIPTION =
+  "Darmowy symulator skrzynek CS2: otwieraj fikcyjne skrzynki według jawnych szans, zbieraj wirtualne skiny w lokalnym ekwipunku i testuj kontrakty Trade Up.";
 
 export const metadata: Metadata = {
-  title: "caserek — Darmowy symulator skrzynek CS2",
-  description:
-    "caserek to darmowy symulator otwierania skrzynek Counter-Strike 2. Otwieraj wirtualne skrzynki, zbieraj skiny i sprawdzaj ich wartość — bez ryzyka i bez prawdziwych pieniędzy.",
-  keywords: ["CS2", "case opening", "symulator skrzynek", "Counter-Strike 2", "skiny", "caserek", "otwieranie skrzynek"],
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: DEFAULT_TITLE,
+    template: "%s",
+  },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: "games",
+  alternates: {
+    canonical: "/",
+    languages: {
+      pl: "/",
+      en: "/?lang=en",
+      "x-default": "/",
+    },
+  },
   openGraph: {
-    title: "caserek — Darmowy symulator skrzynek CS2",
-    description: "Otwieraj wirtualne skrzynki CS2 za darmo. Symulator case opening bez prawdziwych pieniędzy.",
     type: "website",
+    siteName: SITE_NAME,
     locale: "pl_PL",
-    siteName: "caserek",
+    alternateLocale: ["en_US"],
+    url: SITE_URL,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "caserek — Darmowy symulator skrzynek CS2",
-    description: "Otwieraj wirtualne skrzynki CS2 za darmo. Symulator case opening.",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [OG_IMAGE.url],
   },
-  robots: { index: true, follow: true },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  formatDetection: {
+    telephone: false,
+    email: false,
+    address: false,
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#08080b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pl" className={inter.variable}>
+    <html lang="pl" className={`${manrope.variable} ${jetbrains.variable}`}>
       <body className="font-sans antialiased">
+        {/* Klasa .js włącza animacje wejścia (Reveal) tylko przy aktywnym JavaScripcie. */}
+        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js');" }} />
         <Providers>
-          <div className="relative z-10 min-h-screen flex flex-col">
+          <SkipLink />
+          <div className="flex min-h-screen flex-col">
             <Header />
-            <main className="flex-1">{children}</main>
+            <main id="tresc" tabIndex={-1} className="page-content flex-1 outline-none">
+              {children}
+            </main>
             <Footer />
           </div>
         </Providers>

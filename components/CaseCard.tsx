@@ -1,36 +1,69 @@
-﻿import Link from "next/link";
-import type { CaseDef } from "@/lib/types";
-import { formatMoney } from "@/lib/format";
+﻿"use client";
 
-export function CaseCard({ c, label }: { c: CaseDef; label?: string }) {
+import Image from "next/image";
+import { Link } from "@/components/TransitionLink";
+import type { CaseDef } from "@/lib/types";
+import { useApp } from "./Providers";
+import { Icon } from "./icons";
+import { itemsWord } from "@/lib/i18n";
+import { Badge } from "./ui/Badge";
+
+/**
+ * Karta skrzynki: cała powierzchnia jest linkiem do /case/[slug] (rozciągnięty link),
+ * a link „Szanse” obok karty prowadzi do /odds. Hover: obraz unosi się o 3 px,
+ * krawędź jaśnieje — bez cienia i bez skalowania całej karty.
+ */
+export function CaseCard({ c, badge }: { c: CaseDef; badge?: "popular" | "featured" }) {
+  const { t, lang, money } = useApp();
+
   return (
-    <Link
-      href={`/case/${c.slug}`}
-      className="group panel panel-hover relative flex flex-col items-center p-4 sm:p-5 overflow-hidden"
-    >
-      <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-accent/10 to-transparent opacity-0 group-hover:opacity-100 transition" />
-      {label && (
-        <span className="absolute left-3 top-3 z-10 rounded-md bg-accent/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-accent">
-          {label}
-        </span>
-      )}
-      <div className="relative h-36 sm:h-44 w-full flex items-center justify-center">
-        <img
+    <article className="group relative flex h-full flex-col rounded-[8px] border border-line bg-surface-1 p-3.5 transition-[border-color,background-color] duration-[var(--dur-med)] ease-[var(--ease-out)] hover:border-strong hover:bg-surface-2 sm:p-4">
+      <Link
+        href={`/case/${c.slug}`}
+        className="absolute inset-0 z-0 rounded-[8px] focus-visible:outline-offset-4"
+        aria-label={`${c.name} — ${t("openCase")}`}
+      />
+
+      <div className="pointer-events-none relative z-10 mb-3 flex min-h-[24px] items-start justify-between gap-2">
+        {badge === "popular" ? (
+          <Badge tone="info" dot>
+            {t("badgePopular")}
+          </Badge>
+        ) : badge === "featured" ? (
+          <Badge tone="accent">{t("badgeFeatured")}</Badge>
+        ) : (
+          <span />
+        )}
+      </div>
+
+      <div className="pointer-events-none relative z-10 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[6px] bg-base/40">
+        <Image
           src={c.image}
           alt={c.name}
-          className="max-h-full w-auto object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.6)] transition duration-300 group-hover:scale-105 group-hover:-translate-y-1"
-          loading="lazy"
+          width={512}
+          height={384}
+          sizes="(min-width: 1280px) 230px, (min-width: 1024px) 22vw, (min-width: 768px) 28vw, 44vw"
+          className="h-full w-full object-contain transition-transform duration-[var(--dur-med)] ease-[var(--ease-out)] group-hover:-translate-y-[3px]"
         />
       </div>
-      <div className="mt-3 text-center w-full">
-        <h3 className="font-semibold text-white text-sm sm:text-base leading-tight line-clamp-2 min-h-[2.5rem] flex items-center justify-center">
-          {c.name}
-        </h3>
-        <div className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#0a1022] border border-white/5 px-3 py-1.5">
-          <span className="text-xs text-gray-400">Key</span>
-          <span className="text-sm font-bold text-green-400">{formatMoney(c.price)}</span>
+
+      <div className="pointer-events-none relative z-10 mt-3.5 flex flex-1 flex-col">
+        <h3 className="text-[15px] font-semibold leading-snug text-primary sm:text-base">{c.name}</h3>
+        <p className="mt-1 font-mono text-[11px] text-meta">
+          {c.items.length} {itemsWord(c.items.length, lang)}
+        </p>
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+          <span className="font-mono text-sm font-semibold tabular text-primary">{money(c.price)}</span>
+          <Link
+            href="/odds"
+            className="pointer-events-auto relative z-20 inline-flex min-h-[32px] items-center gap-1 rounded-[6px] px-1.5 text-xs font-medium text-secondary transition-colors hover:text-primary"
+            aria-label={`${t("viewOdds")} — ${c.name}`}
+          >
+            {t("odds")}
+            <Icon name="arrowUpRight" size={13} />
+          </Link>
         </div>
       </div>
-    </Link>
+    </article>
   );
 }

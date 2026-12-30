@@ -1,125 +1,234 @@
 ﻿"use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { CaseDef, InventoryItem, Skin } from "@/lib/types";
-import { buildRollerStrip } from "@/lib/draw";
 import { RARITY_LABELS } from "@/lib/types";
+import { buildRollerStrip, secureRandom } from "@/lib/draw";
 import { cn } from "@/lib/format";
+import { useApp } from "@/components/Providers";
 
-interface Props {
-  caseDef: CaseDef;
+/** Wymiary kafelka i paska (px). Stałe, żeby matematyka pozycji była przewidywalna. */
+const TILE = 132;
+const GAP = 8;
+const STEP = TILE + GAP;
+const STRIP_LEN = 48;
+const WINNER_INDEX = 36;
+
+/** Ogon animacji: im większy wykładnik, tym dłuższe i wolniejsze wyhamowanie. */
+const TAIL_POWER = 3.2;
+
+export interface Spin {
+  /** Unikalny identyfikator obrotu (klucz komponentu). */
+  id: number;
   winner: InventoryItem;
-  rolling: boolean;
-  onDone: () => void;
+  strip: Skin[];
+  durationMs: number;
 }
 
-const ITEM_W = 150; // px
-const GAP = 12; // px
-const WINNER_INDEX = 52;
-const STRIP_LEN = 65;
+export function makeSpin(caseDef: CaseDef, winner: InventoryItem, durationMs: number, id: number): Spin {
+  const strip = buildRollerStrip(caseDef, winner, STRIP_LEN, WINNER_INDEX, secureRandom);
+  return { id, winner, strip, durationMs };
+}
 
-export function CaseRoller({ caseDef, winner, rolling, onDone }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null);
+function createAudio(): AudioContext | null {
+  try {
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    return Ctor ? new Ctor() : null;
+  } catch {
+    return null;
+  }
+}
+
+function playTick(ctx: AudioContext) {
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(760 + secureRandom() * 120, now);
+    gain.gain.setValueAtTime(0.035, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  } catch {
+    // Dźwięk jest opcjonalny — błąd audio nie może przerwać animacji.
+  }
+}
+
+function playLand(ctx: AudioContext) {
+  try {
+    const now = ctx.currentTime;
+    for (const [freq, delay, peak] of [
+      [880, 0, 0.07],
+      [1320, 0.07, 0.06],
+    ] as const) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.28);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.3);
+    }
+  } catch {
+    // ignorujemy
+  }
+}
+
+/**
+ * CaseRoller — pozioma rolka otwierania skrzynki.
+ * - Sterowana przez requestAnimationFrame (wyłącznie transform: translate3d na pasku).
+ * - Zwycięzca ląduje na cienkiej niebieskiej linii z losowym przesunięciem w obrębie kafelka.
+ * - Po zatrzymaniu: kafelek zwycięzcy +4%, pozostałe przygaszone do 40% (opacity).
+ * - Pomiń: przycisk lub Spacja (skipToken). Reduced motion: od razu wynik.
+ */
+export function CaseRoller({
+  spin,
+  soundOn,
+  skipToken,
+  onFinish,
+}: {
+  spin: Spin;
+  soundOn: boolean;
+  skipToken: number;
+  onFinish: () => void;
+}) {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [offset, setOffset] = useState(0);
-  const [transition, setTransition] = useState("none");
-  const [strip, setStrip] = useState<Skin[]>([]);
+  const finishRef = useRef<(() => void) | null>(null);
+  const onFinishRef = useRef(onFinish);
+  const [revealed, setRevealed] = useState(false);
+  const { money } = useApp();
 
-  // Build strip when winner changes.
   useEffect(() => {
-    setStrip(buildRollerStrip(caseDef, winner, STRIP_LEN, WINNER_INDEX));
-    setTransition("none");
-    setOffset(0);
-  }, [caseDef, winner]);
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
 
-  // Start roll when `rolling` becomes true.
   useEffect(() => {
-    if (!rolling) return;
-    const container = containerRef.current;
-    if (!container) return;
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track) return;
 
-    // Reset to start.
-    setTransition("none");
-    setOffset(0);
+    const vw = viewport.clientWidth || 960;
+    const center = WINNER_INDEX * STEP + TILE / 2;
+    // Losowe przesunięcie w obrębie kafelka: ±0.32 szerokości (zwycięzca zawsze pod linią).
+    const offset = (secureRandom() * 2 - 1) * TILE * 0.32;
+    const endX = vw / 2 - center + offset;
 
-    // Next frames: compute target and animate.
-    const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(() => {
-        const containerW = container.offsetWidth;
-        const itemTotal = ITEM_W + GAP;
-        // Center of winner item relative to track start.
-        const winnerCenter = WINNER_INDEX * itemTotal + ITEM_W / 2;
-        // Small random jitter so it doesn't always land dead-center.
-        const jitter = (Math.random() - 0.5) * (ITEM_W * 0.55);
-        const target = winnerCenter - containerW / 2 + jitter;
-        setTransition("transform 6.5s cubic-bezier(0.08, 0.8, 0.1, 1)");
-        setOffset(target);
-      });
-      return () => cancelAnimationFrame(raf2);
-    });
-    return () => cancelAnimationFrame(raf1);
-  }, [rolling, winner]);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const total = reduce ? 0 : Math.max(0, spin.durationMs);
 
-  const handleTransitionEnd = () => {
-    if (rolling) onDone();
-  };
+    const audio = soundOn && total > 0 ? createAudio() : null;
+    if (audio && audio.state === "suspended") void audio.resume().catch(() => undefined);
 
-  const rarityGlow: Record<string, string> = {
-    milspec: "border-b-[#4b69ff]",
-    restricted: "border-b-[#8847ff]",
-    classified: "border-b-[#d32ce6]",
-    covert: "border-b-[#eb4b4b]",
-    gold: "border-b-[#ffd700]",
-  };
+    let raf = 0;
+    let done = false;
+    let lastTickAt = 0;
+    let lastIndex = -1;
+
+    const finish = () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      track.style.transform = `translate3d(${endX}px, 0, 0)`;
+      if (audio) {
+        playLand(audio);
+        window.setTimeout(() => void audio.close().catch(() => undefined), 500);
+      }
+      setRevealed(true);
+      onFinishRef.current();
+    };
+    finishRef.current = finish;
+
+    const start = performance.now();
+    const step = (now: number) => {
+      if (done) return;
+      const p = Math.min(1, (now - start) / total);
+      const eased = 1 - Math.pow(1 - p, TAIL_POWER);
+      const x = endX * eased;
+      track.style.transform = `translate3d(${x}px, 0, 0)`;
+
+      if (audio) {
+        const idx = Math.floor((vw / 2 - x) / STEP);
+        if (idx !== lastIndex) {
+          lastIndex = idx;
+          if (now - lastTickAt > 26 && Math.abs(x - endX) > 3) {
+            playTick(audio);
+            lastTickAt = now;
+          }
+        }
+      }
+
+      if (p < 1) raf = requestAnimationFrame(step);
+      else finish();
+    };
+
+    track.style.transform = "translate3d(0, 0, 0)";
+    if (total <= 0) finish();
+    else raf = requestAnimationFrame(step);
+
+    return () => {
+      done = true;
+      cancelAnimationFrame(raf);
+      finishRef.current = null;
+      if (audio && audio.state !== "closed") void audio.close().catch(() => undefined);
+    };
+    // spin.id jest kluczem komponentu — efekt celowo działa raz na obrót.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spin.id]);
+
+  // Pomiń animację (przycisk / Spacja): natychmiastowe zakończenie z tym samym wynikiem.
+  useEffect(() => {
+    if (skipToken > 0) finishRef.current?.();
+  }, [skipToken]);
 
   return (
-    <div className="relative w-full">
-      {/* Marker */}
-      <div className="pointer-events-none absolute left-1/2 top-0 bottom-0 z-20 -translate-x-1/2 flex flex-col items-center">
-        <div className="w-0 h-0 border-l-[10px] border-r-[10px] border-t-[14px] border-l-transparent border-r-transparent border-t-accent drop-shadow-[0_0_8px_rgba(78,161,255,0.9)]" />
-        <div className="flex-1 w-[3px] bg-accent/80 shadow-[0_0_12px_rgba(78,161,255,0.9)]" />
-        <div className="w-0 h-0 border-l-[10px] border-r-[10px] border-b-[14px] border-l-transparent border-r-transparent border-b-accent drop-shadow-[0_0_8px_rgba(78,161,255,0.9)]" />
-      </div>
-
-      <div ref={containerRef} className="roller-mask overflow-hidden rounded-2xl border border-white/10 bg-[#0b1224]">
-        <div
-          ref={trackRef}
-          className="flex items-stretch py-4"
-          style={{
-            gap: `${GAP}px`,
-            transform: `translateX(-${offset}px)`,
-            transition,
-            willChange: "transform",
-            paddingLeft: GAP,
-            paddingRight: GAP,
-          }}
-          onTransitionEnd={handleTransitionEnd}
-        >
-          {strip.map((s, i) => (
+    <div
+      ref={viewportRef}
+      className={cn("roller-mask relative select-none overflow-hidden border-y border-line bg-surface-1 py-4", revealed && "roller-revealed")}
+      aria-hidden="true"
+    >
+      {/* Cienka niebieska linia, na której zatrzymuje się zwycięzca */}
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[2px] -translate-x-1/2 bg-accent-2" />
+      <div ref={trackRef} className="flex gap-2 will-change-transform">
+        {spin.strip.map((skin, i) => {
+          const label = RARITY_LABELS[skin.rarity];
+          const isWinner = i === WINNER_INDEX;
+          return (
             <div
               key={i}
-              className={cn(
-                "shrink-0 rounded-xl border border-white/5 bg-[#121b31] flex flex-col items-center justify-between p-2 border-b-4",
-                rarityGlow[s.rarity] || "border-b-gray-500"
-              )}
-              style={{ width: ITEM_W, height: 150 }}
+              data-winner={isWinner ? "true" : undefined}
+              className="roller-tile relative flex shrink-0 flex-col overflow-hidden rounded-[8px] border border-line bg-surface-2"
+              style={{ width: TILE }}
             >
-              <div className="flex-1 flex items-center justify-center w-full">
-                <img src={s.image} alt={s.name} className="max-h-[90px] w-auto object-contain" draggable={false} />
+              <span aria-hidden="true" className="block h-[3px] w-full" style={{ backgroundColor: label.color }} />
+              <div className="flex h-[88px] items-center justify-center px-2 pt-1">
+                <Image
+                  src={skin.image}
+                  alt=""
+                  width={512}
+                  height={384}
+                  sizes="132px"
+                  className="h-full w-full object-contain"
+                />
               </div>
-              <div className="w-full text-center mt-1">
-                <div className="text-[10px] text-gray-400 truncate">{s.weapon}</div>
-                <div className="text-[11px] text-white font-medium truncate">{s.finish}</div>
+              <div className="border-t border-line/70 bg-surface-1 px-2 py-1.5">
+                <p className="truncate text-[11px] font-medium leading-tight text-primary">{skin.finish}</p>
+                <p className="truncate font-mono text-[10px] leading-tight text-meta">{skin.weapon}</p>
+                <p className="mt-0.5 font-mono text-[11px] font-semibold leading-tight tabular text-primary">
+                  {money(skin.price)}
+                </p>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-3 flex justify-between text-xs text-gray-500 px-2">
-        <span>{RARITY_LABELS.milspec.pl}</span>
-        <span className="text-accent">▼</span>
-        <span>{RARITY_LABELS.gold.pl}</span>
+          );
+        })}
       </div>
     </div>
   );

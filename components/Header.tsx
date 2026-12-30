@@ -1,174 +1,448 @@
 ﻿"use client";
 
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Link } from "@/components/TransitionLink";
 import { usePathname } from "next/navigation";
-import { useState, useMemo } from "react";
 import { Logo } from "./Logo";
 import { useApp } from "./Providers";
-import { CASES } from "@/lib/cases";
-import { formatMoney, cn } from "@/lib/format";
+import { Icon, type IconName } from "./icons";
+import { Segmented, type SegOption } from "./ui/Segmented";
+import { cn } from "@/lib/format";
+import type { StringKey } from "@/lib/i18n";
+
+interface NavItem {
+  href: string;
+  key: StringKey;
+  icon: IconName;
+}
+
+const PRIMARY: NavItem[] = [
+  { href: "/", key: "navCases", icon: "package" },
+  { href: "/odds", key: "navOdds", icon: "barChart" },
+  { href: "/calculator", key: "navCalculator", icon: "calculator" },
+  { href: "/trade-up", key: "navTradeUp", icon: "repeat" },
+  { href: "/leaderboard", key: "navLeaderboard", icon: "trophy" },
+];
+
+const MORE: NavItem[] = [
+  { href: "/faq", key: "navFaq", icon: "helpCircle" },
+  { href: "/guides", key: "navGuides", icon: "bookOpen" },
+  { href: "/news", key: "navNews", icon: "newspaper" },
+  { href: "/methodology", key: "navMethodology", icon: "flask" },
+  { href: "/glossary", key: "navGlossary", icon: "bookA" },
+  { href: "/changelog", key: "navChangelog", icon: "history" },
+  { href: "/contact", key: "navContact", icon: "mail" },
+];
+
+const LEGAL: NavItem[] = [
+  { href: "/terms", key: "navTerms", icon: "fileText" },
+  { href: "/privacy", key: "navPrivacy", icon: "shield" },
+];
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isPathActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function Header() {
-  const { t, lang, setLang, inventory, cashMode, setCashMode } = useApp();
+  const { t, lang, setLang, currency, setCurrency, inventory, money } = useApp();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
 
-  const nav = [
-    { href: "/", label: t("cases") },
-    { href: "/?cat=popular", label: t("popular") },
-    { href: "/?cat=items", label: t("itemsNav") },
-    { href: "/?cat=best", label: t("bestCases") },
-    { href: "/calculator", label: t("caseCalculator") },
-    { href: "/trade-up", label: t("tradeUp") },
-    { href: "/leaderboard", label: t("leaderboard") },
-  ];
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
-  const more = [
-    { href: "/odds", label: t("caseOdds") },
-    { href: "/guides", label: t("guides") },
-    { href: "/news", label: t("news") },
-    { href: "/faq", label: t("faqPageTitle") },
-    { href: "/methodology", label: t("methodology") },
-    { href: "/glossary", label: t("glossary") },
-    { href: "/changelog", label: t("changelog") },
-  ];
+  const invValue = useMemo(() => inventory.reduce((sum, item) => sum + item.price, 0), [inventory]);
+  const moreActive = MORE.some((m) => isPathActive(pathname, m.href));
 
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return CASES.filter((c) => c.name.toLowerCase().includes(s)).slice(0, 6);
-  }, [q]);
+  const currencyOptions: readonly SegOption<"USD" | "PLN">[] = useMemo(
+    () => [
+      { value: "USD", label: t("currencyUsd"), ariaLabel: "USD" },
+      { value: "PLN", label: t("currencyPln"), ariaLabel: "PLN" },
+    ],
+    [t]
+  );
 
-  const invValue = inventory.reduce((a, i) => a + i.price, 0);
+  const langOptions: readonly SegOption<"pl" | "en">[] = useMemo(
+    () => [
+      { value: "pl", label: t("langPl"), ariaLabel: t("switchToPl") },
+      { value: "en", label: t("langEn"), ariaLabel: t("switchToEn") },
+    ],
+    [t]
+  );
+
+  // Zamknij menu po zmianie trasy.
+  useEffect(() => {
+    setMobileOpen(false);
+    setMoreOpen(false);
+  }, [pathname]);
+
+  // Menu „Więcej”: zamknięcie kliknięciem poza obszarem.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [moreOpen]);
+
+  const closeDrawer = useCallback((restoreFocus: boolean) => {
+    setMobileOpen(false);
+    if (restoreFocus) {
+      window.setTimeout(() => {
+        (openerRef.current ?? menuBtnRef.current)?.focus?.();
+      }, 0);
+    }
+  }, []);
+
+  // Drawer mobilny: blokada przewijania tła, Escape, pułapka fokusu, przywrócenie fokusu.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      drawerRef.current?.querySelector<HTMLElement>("[data-drawer-close]")?.focus();
+    }, 0);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDrawer(true);
+        return;
+      }
+      if (event.key !== "Tab" || !drawerRef.current) return;
+      const nodes = Array.from(drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.getClientRects().length > 0
+      );
+      if (nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !drawerRef.current.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !drawerRef.current.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen, closeDrawer]);
+
+  const onMoreButtonKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setMoreOpen(true);
+      window.setTimeout(() => {
+        const items = moreRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+        if (!items || items.length === 0) return;
+        (event.key === "ArrowDown" ? items[0] : items[items.length - 1]).focus();
+      }, 0);
+    }
+  };
+
+  const onMoreKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!moreOpen) return;
+    const items = Array.from(moreRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setMoreOpen(false);
+      moreBtnRef.current?.focus();
+      return;
+    }
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(current + 1 + items.length) % items.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[current <= 0 ? items.length - 1 : current - 1].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    } else if (event.key === "Tab" && !event.shiftKey && current === items.length - 1) {
+      setMoreOpen(false);
+    }
+  };
+
+  const navLinkClass = (active: boolean) =>
+    cn(
+      "relative inline-flex h-11 items-center rounded-[6px] px-2.5 text-sm font-medium transition-colors duration-[var(--dur-fast)] hover:text-primary",
+      "after:absolute after:inset-x-2.5 after:bottom-[7px] after:h-[2px] after:origin-left after:rounded-full after:bg-accent-2 after:transition-transform after:duration-[var(--dur-med)] after:ease-[var(--ease-out)]",
+      active ? "text-primary after:scale-x-100" : "text-secondary after:scale-x-0"
+    );
+
+  const drawerLinkClass = (active: boolean) =>
+    cn(
+      "flex h-11 items-center gap-3 rounded-[6px] border-l-2 px-3 text-[15px] transition-colors",
+      active
+        ? "border-accent-2 bg-accent-soft font-medium text-primary"
+        : "border-transparent text-secondary hover:bg-white/[0.04] hover:text-primary"
+    );
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/5 bg-[#0a0f1e]/85 backdrop-blur-xl">
+    <header className="site-header sticky top-0 z-[var(--z-header)] border-b border-line bg-base">
+      {/* Stały pasek informacyjny: symulator bez prawdziwych pieniędzy */}
+      <div className="border-b border-line bg-surface-1">
+        <p className="container-page flex h-7 items-center justify-center gap-2 text-center font-mono text-[11px] tracking-[0.03em] text-meta">
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-2" />
+          <span className="truncate">{t("simNotice")}</span>
+        </p>
+      </div>
+
       <div className="container-page">
-        <div className="flex h-16 items-center justify-between gap-4">
-          <Link href="/" className="shrink-0" aria-label="caserek home">
+        <div className="flex h-16 flex-nowrap items-center justify-between gap-3">
+          <Link href="/" className="shrink-0 rounded-[6px] py-1" aria-label={`${t("brand")} — ${t("home")}`}>
             <Logo />
           </Link>
 
-          <nav className="hidden xl:flex items-center gap-1">
-            {nav.map((n) => (
-              <Link
-                key={n.href + n.label}
-                href={n.href}
-                className={cn(
-                  "px-3 py-2 text-sm font-medium rounded-lg transition hover:text-white hover:bg-white/5",
-                  pathname === n.href ? "text-white bg-white/5" : "text-gray-300"
-                )}
-              >
-                {n.label}
-              </Link>
-            ))}
-            <div className="relative">
+          {/* Nawigacja desktop (xl+): pełne menu bez zawijania */}
+          <nav aria-label={t("menuLabel")} className="hidden xl:flex xl:items-center xl:gap-0.5">
+            {PRIMARY.map((item) => {
+              const active = isPathActive(pathname, item.href);
+              return (
+                <Link key={item.href} href={item.href} className={navLinkClass(active)} aria-current={active ? "page" : undefined}>
+                  {t(item.key)}
+                </Link>
+              );
+            })}
+            <div ref={moreRef} className="relative" onKeyDown={onMoreKeyDown}>
               <button
+                ref={moreBtnRef}
+                type="button"
+                className={navLinkClass(moreActive && !moreOpen)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                aria-controls="more-menu"
                 onClick={() => setMoreOpen((v) => !v)}
-                className="px-3 py-2 text-sm font-medium rounded-lg text-gray-300 hover:text-white hover:bg-white/5 transition inline-flex items-center gap-1"
+                onKeyDown={onMoreButtonKeyDown}
               >
                 {t("more")}
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" className={cn("transition", moreOpen && "rotate-180")}><path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+                <Icon name="chevronDown" size={14} className={cn("ml-1 transition-transform duration-[var(--dur-med)]", moreOpen && "rotate-180")} />
               </button>
               {moreOpen && (
-                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-white/10 bg-[#10182b] p-2 shadow-xl" onMouseLeave={() => setMoreOpen(false)}>
-                  {more.map((m) => (
-                    <Link key={m.href} href={m.href} onClick={() => setMoreOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-gray-200 hover:bg-white/5 hover:text-white">
-                      {m.label}
-                    </Link>
-                  ))}
+                <div
+                  id="more-menu"
+                  role="menu"
+                  aria-label={t("more")}
+                  className="anim-pop absolute left-0 top-[calc(100%+4px)] z-[var(--z-dropdown)] w-60 rounded-[8px] border border-strong bg-surface-2 p-1.5 shadow-[var(--shadow-pop)]"
+                >
+                  {MORE.map((m) => {
+                    const active = isPathActive(pathname, m.href);
+                    return (
+                      <Link
+                        key={m.href}
+                        href={m.href}
+                        role="menuitem"
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => setMoreOpen(false)}
+                        className={cn(
+                          "flex h-10 items-center gap-2.5 rounded-[6px] px-2.5 text-sm transition-colors hover:bg-white/[0.05] hover:text-primary",
+                          active ? "text-primary" : "text-secondary"
+                        )}
+                      >
+                        <Icon name={m.icon} size={16} className={active ? "text-accent-2" : "text-meta"} />
+                        {t(m.key)}
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </div>
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3 flex-1 max-w-md">
-            <div className="relative w-full">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
-              </span>
-              <input
-                value={q}
-                onChange={(e) => { setQ(e.target.value); setSearchOpen(true); }}
-                onFocus={() => setSearchOpen(true)}
-                onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
-                placeholder={t("search")}
-                className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-gray-500 outline-none focus:border-accent/50"
-              />
-              {searchOpen && results.length > 0 && (
-                <div className="absolute mt-2 w-full rounded-xl border border-white/10 bg-[#10182b] p-2 shadow-xl">
-                  {results.map((c) => (
-                    <Link key={c.slug} href={`/case/${c.slug}`} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/5">
-                      <img src={c.image} alt="" className="h-10 w-10 object-contain" />
-                      <div className="min-w-0">
-                        <div className="text-sm text-white truncate">{c.name}</div>
-                        <div className="text-xs text-accent">{formatMoney(c.price)}</div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Przełączniki waluty i języka (md+): osobne kontrolki */}
+            <div className="hidden items-center gap-2 md:flex">
+              <Segmented options={currencyOptions} value={currency} onChange={setCurrency} label={t("currency")} className="h-11" />
+              <Segmented options={langOptions} value={lang} onChange={setLang} label={t("language")} className="h-11" />
             </div>
-          </div>
 
-          <div className="hidden md:flex items-center gap-2">
-            <button
-              onClick={() => setCashMode(!cashMode)}
-              className={cn("chip text-xs", cashMode && "border-accent/50 text-accent")}
-              title="Cash Mode"
+            <Link
+              href="/inventory"
+              className="btn btn-secondary btn-sm hidden h-11 md:inline-flex"
+              aria-label={`${t("inventory")}: ${inventory.length}`}
             >
-              <span className={cn("h-2 w-2 rounded-full", cashMode ? "bg-green-400" : "bg-gray-500")} />
-              {t("cashMode")}
-            </button>
-            <button onClick={() => setLang(lang === "pl" ? "en" : "pl")} className="chip text-xs font-semibold">
-              {lang === "pl" ? "PL / EN" : "EN / PL"}
-            </button>
-            <Link href="/inventory" className="chip">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16v11a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" strokeWidth="2"/><path d="M9 7V5a3 3 0 016 0v2" stroke="currentColor" strokeWidth="2"/></svg>
-              <span className="text-sm">{t("inventory")}</span>
-              <span className="ml-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs text-accent">{inventory.length}</span>
-              {cashMode && <span className="text-xs text-green-400">{formatMoney(invValue)}</span>}
+              <Icon name="package" size={16} />
+              <span className="hidden lg:inline">{t("inventory")}</span>
+              <span className="rounded-[4px] bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular text-[#b9a2ff]">
+                {inventory.length}
+              </span>
+              <span className="hidden font-mono text-[11px] font-normal tabular text-meta xl:inline">{money(invValue)}</span>
             </Link>
-            <a href="https://discord.com" target="_blank" rel="noreferrer" className="chip" aria-label="Discord">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="text-[#7289da]"><path d="M20 5.5A16.4 16.4 0 0015.9 4l-.2.4a13.3 13.3 0 00-7.4 0L8.1 4A16.4 16.4 0 004 5.5C1.5 9.2.8 12.9 1.1 16.5A16.7 16.7 0 006.2 19l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3c3.3 1.6 7 1.6 10.3 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.7 16.7 0 005.1-2.5c.4-4.2-.7-7.8-3.2-11zM8.5 14.3c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm7 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg>
-            </a>
-            <button className="btn-primary !py-2 !px-4 text-sm">{t("signIn")}</button>
-          </div>
 
-          <button className="md:hidden p-2 text-gray-200" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
-          </button>
+            <Link
+              href="/inventory"
+              className="btn btn-ghost btn-icon relative md:hidden"
+              aria-label={`${t("inventory")} (${inventory.length})`}
+            >
+              <Icon name="package" size={20} />
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 min-w-[18px] rounded-full bg-accent px-1 text-center font-mono text-[10px] font-semibold leading-[18px] text-white"
+              >
+                {inventory.length > 99 ? "99+" : inventory.length}
+              </span>
+            </Link>
+
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="btn btn-secondary btn-icon xl:hidden"
+              aria-label={t("openMenu")}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-drawer"
+              aria-haspopup="dialog"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Icon name="menu" size={20} />
+            </button>
+          </div>
         </div>
-
-        {mobileOpen && (
-          <div className="md:hidden border-t border-white/5 py-4 space-y-3">
-            <div className="px-1">
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t("search")}
-                className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 px-3 text-sm text-white placeholder:text-gray-500 outline-none"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2 px-1">
-              {nav.map((n) => (
-                <Link key={n.href + n.label} href={n.href} onClick={() => setMobileOpen(false)} className="chip">{n.label}</Link>
-              ))}
-              {more.map((n) => (
-                <Link key={n.href} href={n.href} onClick={() => setMobileOpen(false)} className="chip">{n.label}</Link>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 px-1 pt-2">
-              <button onClick={() => setLang(lang === "pl" ? "en" : "pl")} className="chip text-xs font-semibold">{lang.toUpperCase()}</button>
-              <Link href="/inventory" onClick={() => setMobileOpen(false)} className="chip">{t("inventory")} ({inventory.length})</Link>
-              <button className="btn-primary !py-2 !px-4 text-sm ml-auto">{t("signIn")}</button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Drawer mobilny / tabletowy (< xl) */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-[var(--z-drawer)] xl:hidden">
+          <div className="anim-fade absolute inset-0 bg-black/70" aria-hidden="true" onClick={() => closeDrawer(true)} />
+          <aside
+            ref={drawerRef}
+            id="mobile-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("menuLabel")}
+            className="anim-drawer absolute inset-y-0 right-0 flex w-[min(380px,92vw)] flex-col border-l border-line bg-surface-1 shadow-[var(--shadow-pop)]"
+          >
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-4">
+              <Logo />
+              <button
+                type="button"
+                data-drawer-close
+                onClick={() => closeDrawer(true)}
+                className="btn btn-ghost btn-icon"
+                aria-label={t("closeMenu")}
+              >
+                <Icon name="x" size={20} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-4">
+              <Link
+                href="/inventory"
+                onClick={() => closeDrawer(false)}
+                aria-current={isPathActive(pathname, "/inventory") ? "page" : undefined}
+                className="mb-4 flex items-center justify-between gap-3 rounded-[8px] border border-line bg-surface-2 px-3 py-2.5 transition-colors hover:border-strong"
+              >
+                <span className="flex items-center gap-2.5 text-sm text-secondary">
+                  <Icon name="package" size={16} className="text-meta" />
+                  {t("inventory")}
+                </span>
+                <span className="font-mono text-xs tabular text-primary">
+                  {inventory.length} · {money(invValue)}
+                </span>
+              </Link>
+
+              <p className="eyebrow mb-1.5 px-3">{t("navTools")}</p>
+              <nav aria-label={t("navTools")}>
+                <ul className="space-y-0.5">
+                  {PRIMARY.map((item) => {
+                    const active = isPathActive(pathname, item.href);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => closeDrawer(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={drawerLinkClass(active)}
+                        >
+                          <Icon name={item.icon} size={18} className={active ? "text-accent-2" : "text-meta"} />
+                          {t(item.key)}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+
+              <p className="eyebrow mb-1.5 mt-5 px-3">{t("navResources")}</p>
+              <nav aria-label={t("navResources")}>
+                <ul className="space-y-0.5">
+                  {MORE.map((item) => {
+                    const active = isPathActive(pathname, item.href);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => closeDrawer(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={drawerLinkClass(active)}
+                        >
+                          <Icon name={item.icon} size={18} className={active ? "text-accent-2" : "text-meta"} />
+                          {t(item.key)}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+
+              <p className="eyebrow mb-1.5 mt-5 px-3">{t("navLegal")}</p>
+              <nav aria-label={t("navLegal")}>
+                <ul className="space-y-0.5">
+                  {LEGAL.map((item) => {
+                    const active = isPathActive(pathname, item.href);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => closeDrawer(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={drawerLinkClass(active)}
+                        >
+                          <Icon name={item.icon} size={18} className={active ? "text-accent-2" : "text-meta"} />
+                          {t(item.key)}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+            </div>
+
+            <div className="shrink-0 space-y-3 border-t border-line px-4 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-meta">{t("currency")}</span>
+                <Segmented options={currencyOptions} value={currency} onChange={setCurrency} label={t("currency")} className="h-11" />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-meta">{t("language")}</span>
+                <Segmented options={langOptions} value={lang} onChange={setLang} label={t("language")} className="h-11" />
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </header>
   );
 }

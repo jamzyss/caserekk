@@ -1,0 +1,13 @@
+node_modules
+.next
+.vercel
+out
+dist
+coverage
+temporal
+set_icons
+public
+data
+package-lock.json
+bun.lock
+bun.lockb

@@ -2,8 +2,8 @@
 import { WEAR_RANGES } from "./types";
 
 /**
- * Official-like CS2 case rarity odds (sum = 100%).
- * These are used for the SIMULATOR ONLY.
+ * Oficjalnie brzmiące szanse rzadkości w CS2 (suma = 100%).
+ * Używane WYŁĄCZNIE w symulatorze. Wartości są stałe — nie modyfikować.
  */
 export const RARITY_ODDS: Record<Rarity, number> = {
   milspec: 79.92,
@@ -15,9 +15,33 @@ export const RARITY_ODDS: Record<Rarity, number> = {
 
 export const STATTRAK_CHANCE = 0.1; // 10%
 
-/** Pick a rarity based on the configured odds. */
-export function rollRarity(): Rarity {
-  const roll = Math.random() * 100;
+/** Funkcja losująca zwracająca liczbę z przedziału [0, 1). */
+export type Rng = () => number;
+
+let cryptoBuffer: Uint32Array | null = null;
+
+/**
+ * Domyślne źródło losowości: kryptograficzny generator przeglądarki
+ * (Web Crypto, crypto.getRandomValues). Poza przeglądarką (SSR, testy
+ * w środowisku Node bez Web Crypto) następuje bezpieczny fallback do Math.random.
+ * Rozkład i logika losowania pozostają bez zmian.
+ */
+export function secureRandom(): number {
+  if (typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.getRandomValues === "function") {
+    if (!cryptoBuffer) cryptoBuffer = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(cryptoBuffer);
+    return cryptoBuffer[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+/**
+ * Losuje rzadkość według skonfigurowanych szans.
+ * Logika: skumulowane przedziały [0, 79.92), [79.92, 95.90), [95.90, 99.10),
+ * [99.10, 99.74), [99.74, 100).
+ */
+export function rollRarity(rng: Rng = secureRandom): Rarity {
+  const roll = rng() * 100;
   let acc = 0;
   for (const [rarity, chance] of Object.entries(RARITY_ODDS) as [Rarity, number][]) {
     acc += chance;
@@ -26,15 +50,14 @@ export function rollRarity(): Rarity {
   return "milspec";
 }
 
-/** Pick a random element from an array. */
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+/** Wybiera losowy element z tablicy. */
+function pick<T>(arr: T[], rng: Rng = secureRandom): T {
+  return arr[Math.floor(rng() * arr.length)];
 }
 
-/** Generate a float within [min, max) and map it to a wear name. */
-export function rollWear(minFloat: number, maxFloat: number): { float: number; wear: Wear } {
-  // Float is drawn within the skin's possible range.
-  const float = minFloat + Math.random() * (maxFloat - minFloat);
+/** Losuje float z przedziału [minFloat, maxFloat) i mapuje go na nazwę stanu zużycia. */
+export function rollWear(minFloat: number, maxFloat: number, rng: Rng = secureRandom): { float: number; wear: Wear } {
+  const float = minFloat + rng() * (maxFloat - minFloat);
   const wear = floatToWear(float);
   return { float: clampFloat(float), wear };
 }
@@ -47,11 +70,11 @@ export function floatToWear(float: number): Wear {
 }
 
 function clampFloat(n: number): number {
-  // Keep a realistic 5-decimal representation.
+  // Zachowujemy realistyczną reprezentację z 5 miejscami po przecinku.
   return Math.round(n * 100000) / 100000;
 }
 
-/** Simple wear price multiplier so the economy feels alive. */
+/** Prosty mnożnik ceny za stan zużycia i StatTrak. */
 export function priceForWear(base: number, wear: Wear, statTrak: boolean): number {
   const wearMult: Record<Wear, number> = {
     "Factory New": 1.8,
@@ -65,27 +88,35 @@ export function priceForWear(base: number, wear: Wear, statTrak: boolean): numbe
   return Math.round(value * 100) / 100;
 }
 
-export function rollStatTrak(skin: Skin): boolean {
+export function rollStatTrak(skin: Skin, rng: Rng = secureRandom): boolean {
   if (skin.statTrak === false) return false;
-  // Gold (knives/gloves) in real CS2 cannot be StatTrak in the usual way; we keep it off.
+  // Przedmioty Specjalne (nóż/rękawice) nie otrzymują StatTrak w tym symulatorze.
   if (skin.rarity === "gold") return false;
-  return Math.random() < STATTRAK_CHANCE;
+  return rng() < STATTRAK_CHANCE;
+}
+
+function makeUid(rng: Rng): string {
+  const rand =
+    typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID().slice(0, 8)
+      : Math.floor(rng() * 0xffffffff).toString(36);
+  return `${Date.now()}-${rand}`;
 }
 
 /**
- * Open a case: roll rarity, pick an item of that rarity from the case,
- * roll wear + StatTrak, compute price. Falls back gracefully if a rarity
- * tier is empty (picks from the closest available tier).
+ * Otwiera skrzynkę: losuje rzadkość, przedmiot z tej rzadkości, float, StatTrak i cenę.
+ * Gdyby poziom rzadkości był pusty, wybiera z najbliższego dostępnego poziomu.
  */
-export function openCase(caseDef: CaseDef): InventoryItem {
-  const rarity = rollRarity();
-  const skin = pickSkinOfRarity(caseDef, rarity);
-  const { float, wear } = rollWear(skin.minFloat, skin.maxFloat);
-  const statTrak = rollStatTrak(skin);
+export function openCase(caseDef: CaseDef, rng: Rng = secureRandom): InventoryItem {
+  const rarity = rollRarity(rng);
+  const skin = pickSkinOfRarity(caseDef, rarity, rng);
+  const { float, wear } = rollWear(skin.minFloat, skin.maxFloat, rng);
+  const statTrak = rollStatTrak(skin, rng);
   const price = priceForWear(skin.price, wear, statTrak);
+  const now = Date.now();
 
   return {
-    uid: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    uid: makeUid(rng),
     caseSlug: caseDef.slug,
     caseName: caseDef.name,
     skinId: skin.id,
@@ -98,14 +129,14 @@ export function openCase(caseDef: CaseDef): InventoryItem {
     price,
     image: skin.image,
     statTrak,
-    wonAt: Date.now(),
+    wonAt: now,
   };
 }
 
-function pickSkinOfRarity(caseDef: CaseDef, rarity: Rarity): Skin {
+function pickSkinOfRarity(caseDef: CaseDef, rarity: Rarity, rng: Rng = secureRandom): Skin {
   const pool = caseDef.items.filter((i) => i.rarity === rarity);
-  if (pool.length > 0) return pick(pool);
-  // Fallback: pick from any lower tier available (shouldn't happen with proper data).
+  if (pool.length > 0) return pick(pool, rng);
+  // Fallback: najbliższy dostępny poziom (nie powinien wystąpić przy poprawnych danych).
   const order: Rarity[] = ["milspec", "restricted", "classified", "covert", "gold"];
   const idx = order.indexOf(rarity);
   for (let d = 1; d < order.length; d++) {
@@ -113,22 +144,27 @@ function pickSkinOfRarity(caseDef: CaseDef, rarity: Rarity): Skin {
     const up = order[idx + d];
     if (down) {
       const p = caseDef.items.filter((i) => i.rarity === down);
-      if (p.length) return pick(p);
+      if (p.length) return pick(p, rng);
     }
     if (up) {
       const p = caseDef.items.filter((i) => i.rarity === up);
-      if (p.length) return pick(p);
+      if (p.length) return pick(p, rng);
     }
   }
   return caseDef.items[0];
 }
 
-/** Build the visual roller strip: many random items + the winner at a fixed index. */
-export function buildRollerStrip(caseDef: CaseDef, winner: InventoryItem, length = 60, winnerIndex = 50): Skin[] {
+/** Buduje wizualny pasek rolki: losowe przedmioty + zwycięzca pod stałym indeksem. */
+export function buildRollerStrip(
+  caseDef: CaseDef,
+  winner: InventoryItem,
+  length = 60,
+  winnerIndex = 50,
+  rng: Rng = secureRandom
+): Skin[] {
   const strip: Skin[] = [];
   for (let i = 0; i < length; i++) {
     if (i === winnerIndex) {
-      // Use a skin object matching the winner for the tile.
       strip.push({
         id: winner.skinId,
         name: winner.name,
@@ -141,9 +177,9 @@ export function buildRollerStrip(caseDef: CaseDef, winner: InventoryItem, length
         image: winner.image,
       });
     } else {
-      // Bias the strip visually toward common items, like real cases feel.
-      const r = rollRarity();
-      strip.push(pickSkinOfRarity(caseDef, r));
+      // Wizualnie pasek jest przechylony w stronę częstszych przedmiotów.
+      const r = rollRarity(rng);
+      strip.push(pickSkinOfRarity(caseDef, r, rng));
     }
   }
   return strip;
