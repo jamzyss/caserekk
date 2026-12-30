@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.vercel/
+.freebuff/
+*.log
+.env*
+out/
+dist/
+coverage/
